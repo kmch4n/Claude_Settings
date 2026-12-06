@@ -5,10 +5,10 @@ This skill started as a copy of an external repository and is now maintained loc
 | Item | Value |
 | --- | --- |
 | Source | https://github.com/carnot-tech/consulting-pptx-skill |
-| Commit | `3411e474d83910afe67c17d3b0164dfd793c0872` |
-| Commit date | 2026-11-19 |
+| Commit | `3a76687b639de8d7794844e4c27e5e09fb586d38` |
+| Commit date | 2026-12-02 |
 | First imported | 2026-09-08 (`c10db30681513addcb09ffc73d68395ca9c58acb`) |
-| Last rebased | 2026-11-27 |
+| Last rebased | 2026-12-06 |
 | License | PolyForm Noncommercial 1.0.0 (see `LICENSE` and `LICENSING.md`) |
 
 ## Upstream licence change
@@ -97,7 +97,7 @@ There is no automated update path. To see what upstream has changed since the la
 
 ```powershell
 git clone https://github.com/carnot-tech/consulting-pptx-skill.git $env:TEMP\cps-upstream
-git -C $env:TEMP\cps-upstream log --oneline 1d62cd1ef6fc509fb96556f609b69b2bb533b09c..HEAD
+git -C $env:TEMP\cps-upstream log --oneline 3a76687b639de8d7794844e4c27e5e09fb586d38..HEAD
 ```
 
 To rebase, the quickest route is to apply upstream's own diff, since this copy equals the last
