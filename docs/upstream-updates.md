@@ -31,8 +31,8 @@ GitHub から取り込んだ skill と MCP server を、上流の最新版に合
 
 | 対象 | 置き場所 | 方法 | 手元の改変 |
 |---|---|---|---|
-| create-readme、hallmark、security-audit | `vendor/<名前>/` | replace | なし |
-| natural-japanese、yomiyasu | `vendor/<名前>/` | replace | description の差し替え（`scripts/sync-shared-skills.mjs` の `VENDORED_SKILLS`） |
+| create-readme、hallmark | `vendor/<名前>/` | replace | なし |
+| natural-japanese、security-audit、yomiyasu | `vendor/<名前>/` | replace | description の差し替え（`scripts/sync-shared-skills.mjs` の `VENDORED_SKILLS`） |
 | slide-md | `vendor/slide-md/` と `.claude/skills/slide-*/` | rebase | description の追記、「AgentSettings integration」節、`slide-deck-builder` の参照先 |
 | consulting-pptx | `.claude/skills/consulting-pptx/` | rebase | `UPSTREAM.md` の「Local changes」の全項目 |
 | timetree-mcp | `.mcp/sources.json` | pin | なし |
@@ -77,7 +77,7 @@ GitHub から取り込んだ skill と MCP server を、上流の最新版に合
 ## 検証と commit
 
 1. `node --test tests/*.test.mjs` と `git diff --check` を通す
-2. consulting-pptx を変更したら、そのフォルダで `python -m unittest discover -s tests` も通す（Windows の場合。macOS と Ubuntu は `python3`）
+2. consulting-pptx を変更したら、そのフォルダで `python -m unittest discover -s tests` も通す（Windows の場合。macOS と Ubuntu は `python3`）。`PLAYWRIGHT_MODULE_DIR` を設定しないと、レイアウト検査のテストがまとめてスキップされる。設定のしかたは同じフォルダの README の「セットアップ」にある
 3. `sync-shared-skills.mjs`、`sync-mcp-config.mjs` で手元に反映し、`check-agent-settings.mjs` が `[ok]` を出すことを確かめる
 4. 対象ごとに commit を分ける。関係の深いもの（slide-md と consulting-pptx の棲み分けの数字など）は1つにまとめ、本文に箇条書きで内容を書く
 5. push する。ほかの端末では `sync.ps1` か `sync.sh` を一度実行すれば反映される、と報告に書く
@@ -99,4 +99,4 @@ GitHub から取り込んだ skill と MCP server を、上流の最新版に合
 2. `scripts/check-upstreams.mjs` の `UPSTREAMS` に足す。取り込む範囲が `skills/<名前>/` でなければ `paths` を書く
 3. `README.md` の「外部由来の skill」に、出典とライセンスを書く
 
-最終更新日: 2026年11月27日
+最終更新日: 2026年12月23日

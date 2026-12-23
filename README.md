@@ -104,7 +104,7 @@ macOS / Linux では `bash ./sync.sh` と `bash ./sync.sh --check` を使いま�
 ### 外部由来の skill
 - `hallmark` - AI 生成っぽさを排したWeb UIデザイン skill（2.0）。新規ページ作成と、名前を出して頼んだときの既存ページの `redesign` / `audit` に使う。
 - `create-readme` - プロジェクトの README.md を作成する skill。構成、トーン、GFM と GitHub admonition の使い方を指示します。
-- `security-audit` - セキュリティの質問への助言、特定箇所の脆弱性調査、明示された監査を担当する skill。監査では偵察、網羅的な探索、検証、報告書作成までを複数の agent で進めます。
+- `security-audit` - セキュリティの質問への助言、特定箇所の脆弱性調査、明示された監査を担当する skill。監査ではコードを小さな単位に分け、複数の agent で読み取り、再確認、報告書作成まで進めます。1つの変更だけを見る差分レビューもできます。
 - `natural-japanese` - 日本語の文章を新しく書くときに使う skill。議事録やレポートの型、文体憲法、sudachipy による lint、AI臭さの採点を持ちます。lint の実行には `uv` が必要です。
 - `yomiyasu` - 既にある日本語の文章から、意味を変えずに AI臭さを取り除く skill。
 - 本体は `vendor/` を source of truth とし、sync 時に `~/.claude/skills/` と `~/.agents/skills/` の両方へ配布します。
@@ -158,9 +158,10 @@ macOS / Linux では `bash ./sync.sh` と `bash ./sync.sh --check` を使いま�
 | `security-audit` | 自動 | 質問・特定箇所・コードベース全体 | 脅威モデルや認証設計の相談、「この endpoint は悪用できるか」の調査、明示された監査・ペネトレーションテスト |
 
 - 直近の変更の確認なのか、広い監査なのか判断できないときは、どちらにするかユーザーに確認します。
-- Codex と agy には `/security-check` に相当するコマンドがないため、変更の確認でも `security-audit` を助言モードで使います。
-- `security-audit` の完全な監査は、明示的に監査を頼んだときだけ実行します。多数の agent を起動するため、時間と利用量がかかります。
-- 完全な監査で使う `validate-findings.cjs` と `validate-coverage-ledger.cjs` は、ファイルを開くときに `O_NOFOLLOW` を要求します。Windows にはこの機能がないため、検証の段階で止まります。上流のテストも Windows では 53 件中 7 件が失敗します。完全な監査は macOS、Linux、または WSL で実行してください。助言モードには影響しません。
+- Codex と agy には `/security-check` に相当するコマンドがないため、変更の確認でも `security-audit` を差分レビューのモードで使います。
+- `security-audit` の完全な監査は、明示的に監査を頼んだときだけ実行します。既定はコードを実行しない unit review で、5〜8万行なら 50〜65 個の agent を使います。起動の前に、agent の数とおよその時間を示して確認を取ります。隔離環境で再現まで行う6段階の監査は、名前を出して頼んだときなどに使います。
+- 依存パッケージの検査は、公開パッケージの名前と版の番号を OSV などの外部へ送ります。実行の前に確認を取ります。
+- 検証用の `validate-findings.cjs` と `validate-coverage-ledger.cjs` は Windows でも動きます。上流のテストは Windows で 556 件中 485 件が通り、32 件が失敗、39 件がスキップでした（2026年12月、`ff8913c`）。失敗の多くは、agent を別プロセスで起動する `delegate/run-agents.cjs` のものです。Windows では session 内の subagent で監査を進め、`run-agents.cjs` を使うときは macOS、Linux、または WSL で実行してください。
 
 ### SLIDE.md の共有
 - 上記4つのskillは、ほかの共有 skill と同じく Claude Code、Codex、agy の skill ディレクトリへ同期します。
