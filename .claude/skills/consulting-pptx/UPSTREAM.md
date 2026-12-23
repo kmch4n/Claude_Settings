@@ -5,10 +5,10 @@ This skill started as a copy of an external repository and is now maintained loc
 | Item | Value |
 | --- | --- |
 | Source | https://github.com/carnot-tech/consulting-pptx-skill |
-| Commit | `3a76687b639de8d7794844e4c27e5e09fb586d38` |
-| Commit date | 2026-12-02 |
+| Commit | `8f58f73a5e9e5e0c1ca5b74665a54ee4dfd1cc2b` |
+| Commit date | 2026-12-08 |
 | First imported | 2026-09-08 (`c10db30681513addcb09ffc73d68395ca9c58acb`) |
-| Last rebased | 2026-12-06 |
+| Last rebased | 2026-12-23 |
 | License | PolyForm Noncommercial 1.0.0 (see `LICENSE` and `LICENSING.md`) |
 
 ## Upstream licence change
@@ -73,13 +73,15 @@ Reapplied on every rebase. Keep this list current when the skill is modified fur
   `references/slide-rules.md`, `references/content-review-prompt.md`).
 - **Python entry scripts no longer crash on a Windows console.** Their output carries em
   dashes and other characters that the default cp932 console cannot encode, so `print` raised
-  `UnicodeEncodeError`. `check_all.py`, `check_deck.py`, `check_deck_layout.py`,
+  `UnicodeEncodeError`. `check_deck.py`, `check_deck_layout.py`,
   `find_browser.py`, `html_to_pptx.py`, `measure_deck.py`, `new_deck.py`, `rules.py` and
   `snapshot.py` reconfigure `stdout` and `stderr` to UTF-8 right after their imports.
-  `check_all.py`, `html_to_pptx.py` and the tests in `tests/` decode subprocess output as UTF-8
+  `html_to_pptx.py` and the tests in `tests/` decode subprocess output as UTF-8
   to match, and `html_to_pptx.py` reads its `dump.json` as UTF-8 instead of the cp932 locale
   default. `build_digest.py` writes `rules-digest.md` with `newline="\n"`, since Windows would
-  otherwise write CRLF. Patch new entry scripts the same way on each rebase.
+  otherwise write CRLF. `check_all.py` is upstream's file as is: upstream fixed it in `87b3734`.
+  Its driver tests embed the repository path with `%a`, so a non-ASCII path survives the
+  child's cp932 or C locale. Patch new entry scripts the same way on each rebase.
 - **`.github/` is not copied.** It only holds the upstream PR template.
 - **Line endings normalised to LF.** `git archive` on Windows produces CRLF.
 
@@ -91,13 +93,19 @@ Dropped on the 2026-11-03 rebase because upstream made it unnecessary: the per-O
 commands for PDF export. Upstream now prints PDFs with `scripts/snapshot.py`, which finds the
 browser on every OS through `scripts/find_browser.py`.
 
+## Known test failure
+
+`test_video_embedded_and_internal_skipped` fails on this Windows machine when playwright and
+ffmpeg are available. Unmodified upstream `8f58f73` fails the same way, so it is not caused by
+the local changes.
+
 ## Re-checking against upstream
 
 There is no automated update path. To see what upstream has changed since the last rebase:
 
 ```powershell
 git clone https://github.com/carnot-tech/consulting-pptx-skill.git $env:TEMP\cps-upstream
-git -C $env:TEMP\cps-upstream log --oneline 3a76687b639de8d7794844e4c27e5e09fb586d38..HEAD
+git -C $env:TEMP\cps-upstream log --oneline 8f58f73a5e9e5e0c1ca5b74665a54ee4dfd1cc2b..HEAD
 ```
 
 To rebase, the quickest route is to apply upstream's own diff, since this copy equals the last

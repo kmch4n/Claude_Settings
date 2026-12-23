@@ -1097,6 +1097,109 @@ class StructureF(unittest.TestCase):
         self.assertIn("最後まで動いていない", r.stderr)
         self.assertNotIn("0 FAIL", r.stdout)
 
+    def _run_driver_under_c_locale(self, driver):
+        # #50: UTF-8 でないロケール（C ロケール + UTF-8 モード off）で
+        # 別プロセスを走らせ、check_all.run() の挙動を確かめる
+        import os
+        env = dict(os.environ)
+        env.update({"PYTHONUTF8": "0", "PYTHONCOERCECLOCALE": "0",
+                    "LC_ALL": "C", "LANG": "C"})
+        env.pop("PYTHONIOENCODING", None)
+        return subprocess.run([sys.executable, "-"], input=driver,
+                              capture_output=True, text=True, encoding="utf-8", env=env)
+
+    def test_check_all_decodes_utf8_under_non_utf8_locale(self):
+        # #50: 子プロセスが UTF-8 のバイトを出しても、ロケールの codec ではなく
+        # UTF-8 として読む。直していない版では UnicodeDecodeError で落ちる。
+        # -c 文字列は repr(title) から組み立てる（\x を直接書くと外側の
+        # 文字列リテラルでエスケープ解釈されてしまうため）
+        driver = "\n".join([
+            "import sys",
+            "sys.path.insert(0, %a)" % str(ROOT / "scripts"),
+            "import check_all",
+            "title = bytes([0xe3, 0x82, 0xbf, 0xe3, 0x82, 0xa4, 0xe3, 0x83, 0x88, "
+            "0xe3, 0x83, 0xab, 0xe4, 0xb8, 0x80, 0xe8, 0xa6, 0xa7, 0xef, 0xbc, 0x81])",
+            "child = [sys.executable, '-c', 'import sys; sys.stdout.buffer.write(' + repr(title) + ')']",
+            "r = check_all.run(child)",
+            "assert r.returncode == 0, r.returncode",
+            "assert r.stdout.strip().encode('utf-8') == title, repr(r.stdout)",
+            "print('OK')",
+        ])
+        r = self._run_driver_under_c_locale(driver)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("OK", r.stdout)
+
+    def test_check_all_passes_utf8_env_to_child(self):
+        # #50: 子プロセスの Python にも UTF-8 を明示する（報告者の回避策と同じ）。
+        # 直していない版では子は環境変数を受け取らない
+        driver = "\n".join([
+            "import sys",
+            "sys.path.insert(0, %a)" % str(ROOT / "scripts"),
+            "import check_all",
+            "child = [sys.executable, '-c', \"import os; print(os.environ.get('PYTHONIOENCODING'), os.environ.get('PYTHONUTF8'))\"]",
+            "r = check_all.run(child)",
+            "assert r.stdout.strip() == 'utf-8 1', repr(r.stdout)",
+            "print('OK')",
+        ])
+        r = self._run_driver_under_c_locale(driver)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("OK", r.stdout)
+
+    def test_check_all_prints_utf8_under_cp932_stdio(self):
+        # #50 (sngyo の指摘): check_all 自身の出力もロケールの codec ではなく
+        # UTF-8 で出す。cp932 の stdout に U+2014 (—) の入った WARN 行を出すと、
+        # 直していない版では UnicodeEncodeError で落ち、終了コード 1 になる
+        # （FAIL ありと同じコードで、クラッシュが 2 として報告されない）。
+        # ドライバのソースは ASCII だけにする（\uXXXX エスケープで非 ASCII を
+        # 表す）。PYTHONIOENCODING=cp932 だと stdin も cp932 で読まれるため、
+        # UTF-8 の文字を直接書くと子プロセス側で文字化けする。
+        driver = "\n".join([
+            "import subprocess, sys",
+            "sys.path.insert(0, %a)" % str(ROOT / "scripts"),
+            "import check_all",
+            "def fake_run(cmd):",
+            "    if 'check_deck.py' in cmd[1]:",
+            "        return subprocess.CompletedProcess(cmd, 0, 'WARN p1: x \\u2014 \\u00a71.1\\n0 FAIL / 1 WARN\\n=== \\u30bf\\u30a4\\u30c8\\u30eb\\u4e00\\u89a7\\nTitle\\n\\n', '')",
+            "    return subprocess.CompletedProcess(cmd, 0, 'layout OK\\n', '')",
+            "check_all.run = fake_run",
+            "sys.argv = ['check_all.py', '/tmp/nonexistent/deck.html']",
+            "try:",
+            "    check_all.main()",
+            "except SystemExit as e:",
+            "    print('EXIT', e.code)",
+            "    raise SystemExit(0 if e.code == 0 else 1)",
+        ])
+        import os
+        env = dict(os.environ)
+        env.update({"PYTHONUTF8": "0", "PYTHONIOENCODING": "cp932",
+                    "LC_ALL": "C", "LANG": "C"})
+        r = subprocess.run([sys.executable, "-"], input=driver,
+                           capture_output=True, text=True, encoding="utf-8", env=env)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("EXIT 0", r.stdout)
+
+    def test_check_all_run_keeps_plain_output_and_missing_command(self):
+        # 対照: ASCII の出力と、存在しないコマンドの扱いは変わらない。
+        sys.path.insert(0, str(ROOT / "scripts"))
+        import check_all
+        r = check_all.run([sys.executable, "-c", "print('ok')"])
+        self.assertEqual(r.returncode, 0)
+        self.assertEqual(r.stdout.strip(), "ok")
+        r = check_all.run(["no-such-command-xyz"])
+        self.assertEqual(r.returncode, 127)
+        self.assertIn("見つからない", r.stderr)
+
+    def test_check_all_run_replaces_undecodable_bytes(self):
+        # errors="replace" の固定: UTF-8 として読めないバイトが混ざっても
+        # デコードで落ちず、U+FFFD に置き換える。この修正で入れた挙動なので
+        # 修正前は UnicodeDecodeError になる（対照テストではない）。
+        sys.path.insert(0, str(ROOT / "scripts"))
+        import check_all
+        r = check_all.run([sys.executable, "-c",
+                           "import sys; sys.stdout.buffer.write(b'\\xff\\xfe')"])
+        self.assertEqual(r.returncode, 0)
+        self.assertIn("\ufffd", r.stdout)
+
     def test_sources_file_required(self):
         with tempfile.TemporaryDirectory() as d:
             deck = Path(d) / "deck.html"
@@ -1629,6 +1732,65 @@ class LayoutReviewFixes20261022(LayoutFeedback20261012):
         body = ('<div style="height:40px;border-bottom:2px solid #333">指標名、単位</div>'
                 '<div style="margin-top:-18px;font-size:20px;font-weight:700">48.5</div><div style="height:300px;border:1px solid #333">図</div>')
         self.assertTrue(any("罫線に重なっている" in l for l in self.layout(body)))
+
+
+@unittest.skipUnless(_has_playwright(), "npm run setup で playwright を入れると実行される")
+class NarrowTableColumn(LayoutFeedback20261012):
+    """check_layout：列幅の指定で使い切られ、1字幅まで細った列（§6 FAIL）"""
+
+    test_right_side_gap_warns = test_two_highlighted_rows_warn = test_std_page_skips_layout_checks = None
+    test_unequal_contrast_columns_warn = test_equal_contrast_columns_pass = None
+
+    ROW = '<tr><td>{a}</td><td>月に約120件の申請</td><td>承認者が一覧で確かめる</td><td>{d}</td></tr>'
+
+    def table(self, width, head="判断", cells=("先に試す", "当面は見送る")):
+        # 版面 306.67mm・セルの左右の余白 2.5mm ずつ。width=93 だと最後の列の中身は約 7.7mm（全角2字ぶん）
+        th = "".join(f'<th style="width:{width}mm">{h}</th>' for h in ("部門", "件数", "確かめ方"))
+        rows = "".join(self.ROW.format(a=a, d=d) for a, d in zip(("営業部", "管理部"), cells))
+        return f'<table style="table-layout:fixed"><tr>{th}<th>{head}</th></tr>{rows}</table>'
+
+    def test_collapsed_last_column_fails(self):
+        out = self.layout(self.table(93))
+        hits = [l for l in out if "列が細すぎ" in l]
+        self.assertTrue(hits and all(l.startswith("FAIL") for l in hits), out)
+        self.assertEqual(len(hits), 1, out)  # 同じ列のセルは1件にまとめる
+        self.assertIn("この列の幅を広げる", hits[0])  # 列そのものに狭い幅を指定した場合の直し方も示す
+
+    def test_roomy_last_column_passes(self):
+        # 最後の列の中身は約 46.7mm。文字は2行に折れる（＝幅を測る）が、1行に十分な字数が入る
+        out = self.layout(self.table(80, cells=("先に小さく試して効果を確かめてから広げる", "当面は見送る")))
+        self.assertFalse(any("列が細すぎ" in l for l in out), out)
+
+    def test_narrow_column_that_does_not_wrap_passes(self):
+        # 記号だけの細い列や、<br> で分けた短い行（どれも1行に収まる）は折り返しではない
+        out = self.layout(self.table(93, head="可", cells=("○", "先に<br>試す")))
+        self.assertFalse(any("列が細すぎ" in l for l in out), out)
+
+    def test_small_note_text_is_measured_by_its_own_size(self):
+        # セルの文字より小さい注記は、注記の文字の大きさで1行の字数を数える（約 7.7mm に 6pt なら約3.6字入る）
+        out = self.layout(self.table(93, head="可", cells=('<span style="font-size:6pt">先に小さく試す</span>', "○")))
+        self.assertFalse(any("列が細すぎ" in l for l in out), out)
+
+    def test_preserved_newline_is_not_wrapping(self):
+        out = self.layout(self.table(93, head="可", cells=('<span style="white-space:pre-line">○\n×</span>', "○")))
+        self.assertFalse(any("列が細すぎ" in l for l in out), out)
+
+    def test_wrapping_inside_preserved_lines_fails(self):
+        # 改行をそのまま描く指定でも、改行で分けた行の数より多く折れていれば細った列
+        out = self.layout(self.table(93, head="可", cells=('<span style="white-space:pre-line">先に小さく試す\n当面は見送る</span>', "○")))
+        self.assertTrue(any(l.startswith("FAIL") and "列が細すぎ" in l for l in out), out)
+
+    def test_indented_list_is_measured_inside_its_indent(self):
+        # セルの中身は約 12.2mm（全角3字強）でも、4mm 字下げした箇条の文字は約 8.2mm（全角2字ぶん）で折れる
+        item = '<ul style="margin:0;padding-left:4mm"><li>先に小さく試す</li></ul>'
+        out = self.layout(self.table(91.5, head="可", cells=(item, "○")))
+        self.assertTrue(any(l.startswith("FAIL") and "列が細すぎ" in l for l in out), out)
+
+    def test_message_is_one_line_for_pretty_printed_cells(self):
+        # 見出しの文字の途中に改行がある HTML でも、指摘は1行に収まり、末尾の §6 まで check_all に届く
+        out = self.layout(self.table(93, head="判断\n      の目安"))
+        hits = [l for l in out if "列が細すぎ" in l]
+        self.assertTrue(hits and all("§6" in l for l in hits), out)
 
 
 class AxisNameInHeaderBand(unittest.TestCase):
