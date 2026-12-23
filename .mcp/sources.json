@@ -1,7 +1,7 @@
 {
     "timetree-mcp": {
         "repository": "https://github.com/ehs208/TimeTree-MCP.git",
-        "commit": "93cd67c2582c6992348a90bb664515f0a4fd1c7f",
+        "commit": "b9e44d9272b3a5937cfc50e81c6803e3281369b0",
         "directory": ".local/share/mcp/TimeTree-MCP",
         "entry": "dist/index.js"
     }
